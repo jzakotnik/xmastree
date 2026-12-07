@@ -21,6 +21,39 @@ const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 /** @type {Map<string, any>} */
 const trees = new Map();
 
+// ---------- Logging ----------
+// Eine Zeile pro Ereignis:  2026-12-08T10:15:00.000Z  slot_placed  code=ABC234 slot=3 ...
+// LOG_FORMAT=json für JSON-Zeilen. Es werden KEINE IP-Adressen, Namen oder Kommentartexte geloggt;
+// Personen erscheinen nur als kurzer Hash ihrer Browser-ID (u=ab12cd).
+const LOG_JSON = process.env.LOG_FORMAT === 'json';
+function log(event, fields = {}) {
+  const ts = new Date().toISOString();
+  if (LOG_JSON) return console.log(JSON.stringify({ ts, event, ...fields }));
+  const kv = Object.entries(fields)
+    .filter(([, v]) => v !== undefined && v !== '')
+    .map(([k, v]) => `${k}=${/[\s"]/.test(String(v)) ? JSON.stringify(String(v)) : v}`)
+    .join(' ');
+  console.log(`${ts} ${event.padEnd(14)} ${kv}`.trimEnd());
+}
+const who = (cid) => (cid ? crypto.createHash('sha256').update(cid).digest('hex').slice(0, 6) : '-');
+const BOT_RE = /bot|crawl|spider|preview|whatsapp|facebookexternalhit|facebot|slack|telegram|discord|linkedin|skype|teams|applebot|curl|wget|python|go-http|monitor|uptime/i;
+function deviceOf(ua = '') {
+  if (/iPad/i.test(ua)) return 'ipad';
+  if (/iPhone|iPod/i.test(ua)) return 'iphone';
+  if (/Android/i.test(ua)) return /Mobile/i.test(ua) ? 'android-phone' : 'android-tablet';
+  if (/Macintosh/i.test(ua)) return 'mac';
+  if (/Windows/i.test(ua)) return 'windows';
+  if (/Linux|X11/i.test(ua)) return 'linux';
+  return 'other';
+}
+const filledOf = (t) => t.slots.reduce((n, p) => n + (p ? 1 : 0), 0);
+const stats = {
+  startedAt: Date.now(), treesCreated: 0, treesExpired: 0, placed: 0, removed: 0,
+  pageViews: 0, treeOpens: 0, linkPreviews: 0, treesMissing: 0, errors: 0,
+};
+const allVisitors = new Set(); // eindeutige Browser seit Serverstart
+const missingSeen = new Map(); // Drosselung: unbekannte Codes nur 1x/Minute loggen
+
 const app = express();
 app.set('trust proxy', true);
 app.use(express.json({ limit: '10kb' }));
@@ -64,6 +97,12 @@ const hostTokenOf = (req) => str(req.get('x-host-token'), 64);
 function getTree(req, res) {
   const t = trees.get(str(req.params.code, 10).toUpperCase());
   if (!t) {
+    const code = str(req.params.code, 10).toUpperCase();
+    if (Date.now() - (missingSeen.get(code) || 0) > 60000) {
+      missingSeen.set(code, Date.now());
+      stats.treesMissing++;
+      log('tree_missing', { code, u: who(clientIdOf(req)) });
+    }
     res.status(404).json({ error: 'Diesen Baum gibt es nicht (mehr). Bitte Code prüfen.' });
     return null;
   }
@@ -116,9 +155,14 @@ app.post('/api/trees', (req, res) => {
     hostToken: crypto.randomBytes(16).toString('hex'),
     listeners: new Set(),
     lastActivity: Date.now(),
+    createdAt: Date.now(),
+    visitors: new Set(),
+    placed: 0,
     version: 1,
   };
   trees.set(t.code, t);
+  stats.treesCreated++;
+  log('tree_created', { code: t.code, title: t.title, slots: slotCount, pool: t.images.length, device: deviceOf(req.get('user-agent')), active: trees.size });
   res.status(201).json({ code: t.code, hostToken: t.hostToken });
 });
 
@@ -128,6 +172,13 @@ app.get('/api/trees/:code', (req, res) => {
   // Polling: Client schickt seine Version; unverändert -> winzige Antwort
   if (req.query.since !== undefined && Number(req.query.since) === t.version) {
     return res.json({ unchanged: true, version: t.version });
+  }
+  if (req.query.since === undefined) {
+    const cid = clientIdOf(req);
+    const isNew = !!cid && !t.visitors.has(cid);
+    if (cid) { t.visitors.add(cid); allVisitors.add(cid); }
+    stats.treeOpens++;
+    log('tree_open', { code: t.code, u: who(cid), new: isNew ? 'yes' : 'no', visitors: t.visitors.size, filled: `${filledOf(t)}/${t.slotCount}`, device: deviceOf(req.get('user-agent')) });
   }
   res.set('Cache-Control', 'no-store');
   res.json(view(t, req));
@@ -158,10 +209,19 @@ app.put('/api/trees/:code/slots/:n', (req, res) => {
       const k = (n + i) % t.slotCount;
       if (!t.slots[k]) { target = k; break; }
     }
-    if (target < 0) return res.status(409).json({ error: 'Der Baum ist leider voll – alle Plätze sind vergeben.' });
+    if (target < 0) {
+      log('tree_full', { code: t.code, u: who(cid), slot: n });
+      return res.status(409).json({ error: 'Der Baum ist leider voll – alle Plätze sind vergeben.' });
+    }
   }
+  const mode = target !== n ? 'redirected' : (existing ? 'edit' : 'new');
   t.slots[target] = { image, text, name, clientId: cid };
+  if (mode !== 'edit') { t.placed++; stats.placed++; }
+  t.visitors.add(cid); allVisitors.add(cid);
   broadcast(t);
+  const filled = filledOf(t);
+  log('slot_placed', { code: t.code, slot: target, wanted: mode === 'redirected' ? n : undefined, mode, u: who(cid), image, text_len: text.length, filled: `${filled}/${t.slotCount}` });
+  if (filled === t.slotCount && mode !== 'edit') log('tree_complete', { code: t.code, visitors: t.visitors.size, age_min: Math.round((Date.now() - t.createdAt) / 60000) });
   res.json({ ...view(t, req), assignedSlot: target, requestedSlot: n });
 });
 
@@ -173,7 +233,9 @@ app.delete('/api/trees/:code/slots/:n', (req, res) => {
   if (!p) return res.status(404).json({ error: 'Platz ist leer.' });
   if (p.clientId !== clientIdOf(req) && !isHost(t, req)) return res.status(403).json({ error: 'Das darfst du nicht entfernen.' });
   t.slots[n] = null;
+  stats.removed++;
   broadcast(t);
+  log('slot_removed', { code: t.code, slot: n, by: p.clientId === clientIdOf(req) ? 'owner' : 'host', filled: `${filledOf(t)}/${t.slotCount}` });
   res.json(view(t, req));
 });
 
@@ -184,9 +246,10 @@ app.get('/api/trees/:code/events', (req, res) => {
   res.flushHeaders();
   res.write('retry: 3000\n\nevent: hello\ndata: {}\n\n');
   t.listeners.add(res);
+  log('sse_open', { code: t.code, listeners: t.listeners.size, device: deviceOf(req.get('user-agent')) });
   // benannte Pings: der Client erkennt daran, ob der Stream wirklich durchkommt
   const ping = setInterval(() => res.write('event: ping\ndata: {}\n\n'), 15000);
-  req.on('close', () => { clearInterval(ping); t.listeners.delete(res); });
+  req.on('close', () => { clearInterval(ping); t.listeners.delete(res); log('sse_close', { code: t.code, listeners: t.listeners.size }); });
 });
 
 app.get('/api/trees/:code/qr.svg', async (req, res) => {
@@ -202,6 +265,11 @@ const PAGES = {};
 for (const f of ['index.html', 'tree.html']) PAGES[f] = fs.readFileSync(path.join(__dirname, 'public', f), 'utf8');
 const esc = (x) => x.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 function sendPage(name, req, res) {
+  const ua = req.get('user-agent') || '';
+  const page = name === 'index.html' ? 'home' : 'tree';
+  const code = page === 'tree' ? str(req.params.code, 10).toUpperCase() : undefined;
+  if (BOT_RE.test(ua)) { stats.linkPreviews++; log('link_preview', { page, code, ua: ua.slice(0, 60) }); }
+  else { stats.pageViews++; log('page_view', { page, code, device: deviceOf(ua), ref: (req.get('referer') || '').replace(/^https?:\/\//, '').split('/')[0] || undefined }); }
   const url = baseUrl(req) + req.originalUrl.split('?')[0]; // ohne ?host=… (Host-Token!)
   res.type('html').send(PAGES[name].replaceAll('{{BASE}}', esc(baseUrl(req))).replaceAll('{{URL}}', esc(url)));
 }
@@ -215,10 +283,59 @@ app.use(express.static(path.join(__dirname, 'public')));
 setInterval(() => {
   const now = Date.now();
   for (const [code, t] of trees) {
-    if (now - t.lastActivity > TTL_MS && t.listeners.size === 0) trees.delete(code);
+    if (now - t.lastActivity > TTL_MS && t.listeners.size === 0) {
+      trees.delete(code);
+      stats.treesExpired++;
+      log('tree_expired', { code, age_h: Math.round((now - t.createdAt) / 3600000), visitors: t.visitors.size, placed: t.placed });
+    }
   }
 }, 3600 * 1000).unref();
 
-app.listen(PORT, HOST, () => {
-  console.log(`Weihnachtsbaum läuft auf http://${HOST}:${PORT}  (${listImages().length} Bilder in ${IMAGE_DIR})`);
+// Admin-Statistik (nur wenn STATS_TOKEN gesetzt ist):  curl -H "X-Stats-Token: …" https://…/api/stats
+function summary() {
+  let sse = 0;
+  for (const t of trees.values()) sse += t.listeners.size;
+  return {
+    up_h: +((Date.now() - stats.startedAt) / 3600000).toFixed(2),
+    trees_active: trees.size, trees_created: stats.treesCreated, trees_expired: stats.treesExpired,
+    visitors: allVisitors.size, placed: stats.placed, removed: stats.removed,
+    page_views: stats.pageViews, tree_opens: stats.treeOpens, link_previews: stats.linkPreviews,
+    codes_not_found: stats.treesMissing, errors: stats.errors, sse_now: sse,
+  };
+}
+app.get('/api/stats', (req, res) => {
+  const tok = process.env.STATS_TOKEN || '';
+  const got = str(req.get('x-stats-token'), 200);
+  if (!tok || got.length !== tok.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(tok))) return res.status(404).end();
+  res.json({
+    ...summary(),
+    trees: [...trees.values()].map((t) => ({
+      code: t.code, title: t.title, slots: t.slotCount, filled: filledOf(t), visitors: t.visitors.size, placed: t.placed,
+      sse: t.listeners.size, created: new Date(t.createdAt).toISOString(), last_activity: new Date(t.lastActivity).toISOString(),
+    })),
+  });
 });
+
+// Fehler nicht verschlucken
+app.use((err, req, res, _next) => {
+  stats.errors++;
+  log('error', { path: req.path, msg: err.message });
+  res.status(err.status || 500).json({ error: 'Interner Fehler.' });
+});
+process.on('uncaughtException', (e) => { stats.errors++; log('uncaught', { msg: e.stack || e.message }); });
+process.on('unhandledRejection', (e) => { stats.errors++; log('unhandled', { msg: (e && e.stack) || String(e) }); });
+
+// Regelmäßige Zusammenfassung ins Log (Standard: stündlich)
+const STATS_MIN = Number(process.env.STATS_INTERVAL_MIN) || 60;
+setInterval(() => log('stats', summary()), STATS_MIN * 60 * 1000).unref();
+
+const server = app.listen(PORT, HOST, () => {
+  log('server_start', { url: `http://${HOST}:${PORT}`, images: listImages().length, ttl_h: TTL_MS / 3600000, base_url: process.env.BASE_URL || '(auto)', stats_endpoint: process.env.STATS_TOKEN ? 'on' : 'off' });
+});
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, () => {
+    log('server_stop', { signal: sig, ...summary() });
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 1500).unref();
+  });
+}
