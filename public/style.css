@@ -114,11 +114,26 @@ input:focus, textarea:focus { outline: none; border-color: var(--green); }
 @media (min-width: 700px) { .modal { border-radius: var(--radius); } }
 .modal h2 { font-size: 1.3rem; }
 .modal .close { float: right; background: none; border: 0; font-size: 28px; line-height: 1; cursor: pointer; color: #666; padding: 4px 8px; }
-.pool { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin: 8px 0; max-height: 58vh; overflow: auto; padding: 4px; }
-.pool button { padding: 0; border: 3px solid transparent; border-radius: 12px; overflow: hidden; background: #fff; cursor: pointer; aspect-ratio: 1; position: relative; }
-.pool button img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.pool button.sel { border-color: var(--green); box-shadow: 0 0 0 2px var(--green); }
-.pool button.taken { opacity: .3; cursor: not-allowed; }
+.carwrap { position: relative; margin: 6px -20px 2px; --sw: min(60vw, 240px); }
+.carousel {
+  display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch;
+  padding: 18px calc((100% - var(--sw)) / 2); scrollbar-width: none; outline: none;
+}
+.carousel::-webkit-scrollbar { display: none; }
+.cslide {
+  flex: 0 0 var(--sw); aspect-ratio: 1; scroll-snap-align: center; position: relative; padding: 0; overflow: hidden;
+  border: 4px solid #fff; border-radius: 20px; background: #fff; cursor: pointer; will-change: transform;
+  box-shadow: 0 6px 18px rgba(0,0,0,.28); transition: box-shadow .2s, border-color .2s;
+}
+.cslide img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.cslide.sel { border-color: var(--green); box-shadow: 0 0 0 3px var(--green), 0 8px 22px rgba(0,0,0,.35); }
+.cslide.sel::after { content: '✓'; position: absolute; right: 8px; top: 8px; width: 32px; height: 32px; border-radius: 50%;
+  background: var(--green); color: #fff; font: 800 19px/32px system-ui; text-align: center; }
+.carousel:focus-visible { box-shadow: inset 0 0 0 2px var(--green); border-radius: 12px; }
+.cnav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; width: 46px; height: 46px; border-radius: 50%; border: 0;
+  background: rgba(255,255,255,.95); box-shadow: 0 2px 10px rgba(0,0,0,.4); font-size: 30px; line-height: 1; color: var(--ink); cursor: pointer; padding: 0 0 4px; }
+.cnav.prev { left: 8px; } .cnav.next { right: 8px; }
+.ccount { text-align: center; color: #6b7a86; font-weight: 700; font-size: .95rem; }
 .big { width: 100%; max-height: 50vh; object-fit: contain; border-radius: 12px; background: #fff; }
 .quote { font-size: 1.15rem; margin: 12px 0 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .by { color: #6b7a86; font-weight: 600; }
