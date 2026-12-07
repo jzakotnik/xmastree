@@ -44,3 +44,8 @@ Live-Statistik (nur wenn `STATS_TOKEN` gesetzt ist, sonst 404):
 ```bash
 curl -H "X-Stats-Token: DEIN_TOKEN" https://xmas.youhadonejob.de/api/stats
 ```
+
+## SEO
+- Startseite: `title`, `description`, `keywords`, `canonical`, Open Graph/Twitter-Cards und JSON-LD (`WebApplication`).
+- Baumseiten (`/t/CODE`) sind privat: `noindex, nofollow, noarchive` (Meta-Tag und `X-Robots-Tag`-Header).
+- `/robots.txt` (sperrt `/api/`) und `/sitemap.xml` werden dynamisch mit der öffentlichen Adresse erzeugt (`BASE_URL`).
