@@ -306,7 +306,7 @@ function openForm(slot, existing) {
     const b = el('button', {
       type: 'button', role: 'option', class: 'cslide' + (img === selected ? ' sel' : ''),
       'aria-label': `Bild ${i + 1} von ${data.images.length}`,
-      onclick: () => { choose(i); },
+      onclick: () => goTo(i),
     }, el('img', { src: '/images/' + encodeURIComponent(img), alt: '', loading: i < 5 ? 'eager' : 'lazy', draggable: 'false' }));
     track.append(b);
     return b;
@@ -323,11 +323,6 @@ function openForm(slot, existing) {
     const sl = slides[i];
     track.scrollTo({ left: sl.offsetLeft - (track.clientWidth - sl.offsetWidth) / 2, behavior: smooth ? 'smooth' : 'auto' });
   };
-  const choose = (i) => {
-    selected = data.images[i];
-    slides.forEach((x, k) => x.classList.toggle('sel', k === i));
-    goTo(i);
-  };
   let raf = 0;
   const update = () => {
     raf = 0;
@@ -337,13 +332,15 @@ function openForm(slot, existing) {
       sl.style.transform = `scale(${(1 - 0.2 * d).toFixed(3)})`;
       sl.style.opacity = (1 - 0.4 * d).toFixed(2);
     });
-    count.textContent = `Bild ${nearest() + 1} von ${slides.length}${selected ? ' · ✓ gewählt' : ''}`;
+    const c = nearest();
+    selected = data.images[c]; // WYSIWYG: das große Bild in der Mitte ist das gewählte
+    slides.forEach((x, k) => x.classList.toggle('sel', k === c));
+    count.textContent = `Bild ${c + 1} von ${slides.length}`;
   };
   track.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(update); }, { passive: true });
   track.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowRight') { e.preventDefault(); goTo(nearest() + 1); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); goTo(nearest() - 1); }
-    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(nearest()); }
   });
   const nav = (cls, label, d) => el('button', { type: 'button', class: 'cnav ' + cls, 'aria-label': label, onclick: () => goTo(nearest() + d) }, d < 0 ? '‹' : '›');
   const pool = el('div', { class: 'carwrap' }, nav('prev', 'Vorheriges Bild', -1), track, nav('next', 'Nächstes Bild', 1));
@@ -357,6 +354,7 @@ function openForm(slot, existing) {
     class: 'btn', type: 'button',
     onclick: async () => {
       err.textContent = '';
+      selected = data.images[nearest()]; // exakt das Bild, das gerade groß in der Mitte steht
       if (!selected) { err.textContent = 'Bitte wähle zuerst ein Bild aus.'; return; }
       save.disabled = true;
       try {
@@ -375,7 +373,7 @@ function openForm(slot, existing) {
     el('h2', {}, `Platz ${slot + 1} – wähle ein Bild`),
     pool,
     count,
-    el('div', { class: 'hint center' }, 'Wischen oder Pfeile nutzen, zum Auswählen auf das Bild tippen.'),
+    el('div', { class: 'hint center' }, 'Wische oder nutze die Pfeile – das große Bild in der Mitte wird aufgehängt.'),
     el('label', {}, 'Dein Kommentar'), text,
     el('label', {}, 'Dein Name'), name,
     err,
