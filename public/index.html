@@ -27,8 +27,8 @@
 </head>
 <body>
   <div class="wrap">
-    <h1 class="center" style="font-size:clamp(2rem,7vw,3rem);margin-top:24px">🎄 Unser Weihnachtsbaum</h1>
-    <p class="center" style="opacity:.85;margin-bottom:24px">Wähle ein Bild, hänge es an den Baum und erzähle dem Team, warum.</p>
+    <h1 class="center hero">🎄 Unser Weihnachtsbaum</h1>
+    <p class="center sub">Wähle ein Bild, hänge es an den Baum und erzähle dem Team, warum.</p>
 
     <div class="grid2">
       <form class="card" id="createForm">
@@ -46,8 +46,7 @@
             <input type="number" id="pool" min="20" max="30" value="24" inputmode="numeric">
           </div>
         </div>
-        <div class="hint">4–30 Plätze; 20–30 zufällig gewählte Bilder (Bilder dürfen mehrfach verwendet werden).</div>
-
+        <div class="hint tip">4–30 Plätze; 20–30 zufällig gewählte Bilder (Bilder dürfen mehrfach verwendet werden).</div>
 
         <button class="btn block" id="createBtn" type="submit">Baum erstellen</button>
         <div class="error" id="createErr"></div>
@@ -56,10 +55,12 @@
       <form class="card" id="joinForm">
         <h2>Einem Baum beitreten</h2>
         <label for="code">Code (6 Zeichen)</label>
-        <input type="text" id="code" class="codeinput" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123">
-        <button class="btn block" type="submit">Beitreten</button>
+        <div class="joinrow">
+          <input type="text" id="code" class="codeinput" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123">
+          <button class="btn" type="submit">Beitreten</button>
+        </div>
         <div class="error" id="joinErr"></div>
-        <p class="hint">Du kannst auch den Link oder den QR-Code scannen, den du bekommen hast.</p>
+        <p class="hint tip">Du kannst auch den Link oder den QR-Code scannen, den du bekommen hast.</p>
       </form>
     </div>
 

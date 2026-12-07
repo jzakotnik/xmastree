@@ -81,25 +81,35 @@ function renderTree() {
   const rnd = mulberry32([...code].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) + data.slotCount);
   const counts = rowCounts(data.slotCount);
   const m = Math.max(...counts);
-  const s = Math.min(96, Math.floor(W / (1.14 * m + 1.9)));   // Durchmesser der Kugeln
-  const g = Math.round(s * 0.14);
-  const rowH = s * 1.2;
-  const starR = s * 0.6;
 
-  const rows = counts.map((c, i) => ({ c, y: i * rowH + s / 2, hw: (c * (s + g)) / 2 + s * 0.3 }));
-  const first = rows[0], last = rows[rows.length - 1];
-  let a = rows.length > 1 ? (last.hw - first.hw) / (last.y - first.y) : 0.6;
-  a = Math.max(a, 0.35);
-  const apex0 = Math.min(...rows.map((r) => r.y - r.hw / a));
-  const offset = s * 1.5 - apex0;
-  rows.forEach((r) => (r.y += offset));
-  const apexY = apex0 + offset;
+  // Geometrie in Abhängigkeit vom Kugel-Durchmesser s (alles ist ein Vielfaches von s)
+  const layout = (s) => {
+    const g = Math.round(s * 0.14);
+    const rowH = s * 1.2;
+    const rows = counts.map((c, i) => ({ c, y: i * rowH + s / 2, hw: (c * (s + g)) / 2 + s * 0.3 }));
+    const first = rows[0], last = rows[rows.length - 1];
+    let a = rows.length > 1 ? (last.hw - first.hw) / (last.y - first.y) : 0.6;
+    a = Math.max(a, 0.35);
+    const apex0 = Math.min(...rows.map((r) => r.y - r.hw / a));
+    const offset = s * 1.5 - apex0;
+    rows.forEach((r) => (r.y += offset));
+    const apexY = apex0 + offset;
+    const bottomY = last.y + s * 0.95;
+    const trunkH = s * 0.8;
+    const groundY = bottomY + trunkH;
+    return { s, g, rows, a, apexY, bottomY, trunkH, groundY, H: Math.round(groundY + s * 0.5) };
+  };
+
+  // Größe: durch Breite UND verfügbare Höhe begrenzt, damit man nicht scrollen muss
+  let s = Math.min(96, Math.floor(W / (1.14 * m + 1.9)));
+  const top = $('treeBox').getBoundingClientRect().top + window.scrollY;
+  const avail = Math.max(240, window.innerHeight - top - 22);
+  let L = layout(s);
+  if (L.H > avail) { s = Math.max(14, Math.floor((s * avail) / L.H)); L = layout(s); }
+  const { g, rows, a, apexY, bottomY, trunkH, groundY, H } = L;
+  const starR = s * 0.6;
   const cx = W / 2;
   const half = (y) => a * (y - apexY);
-  const bottomY = last.y + s * 0.95;
-  const trunkH = s * 0.8;
-  const groundY = bottomY + trunkH;
-  const H = Math.round(groundY + s * 0.5);
   box.style.height = H + 'px';
 
   const f = (n) => n.toFixed(1);
@@ -481,4 +491,8 @@ function startSse() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   window.addEventListener('online', refresh);
   new ResizeObserver(() => data && render()).observe($('treeBox'));
+  let rt = 0;
+  const onResize = () => { clearTimeout(rt); rt = setTimeout(() => data && render(), 120); };
+  window.addEventListener('resize', onResize);
+  window.addEventListener('orientationchange', onResize);
 })();
