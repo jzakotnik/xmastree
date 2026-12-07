@@ -186,9 +186,19 @@ app.get('/api/trees/:code/qr.svg', async (req, res) => {
 });
 
 // ---------- Seiten & statische Dateien ----------
+// HTML-Seiten mit absoluten URLs für Link-Vorschau (og:image muss absolut sein)
+const PAGES = {};
+for (const f of ['index.html', 'tree.html']) PAGES[f] = fs.readFileSync(path.join(__dirname, 'public', f), 'utf8');
+const esc = (x) => x.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+function sendPage(name, req, res) {
+  const url = baseUrl(req) + req.originalUrl.split('?')[0]; // ohne ?host=… (Host-Token!)
+  res.type('html').send(PAGES[name].replaceAll('{{BASE}}', esc(baseUrl(req))).replaceAll('{{URL}}', esc(url)));
+}
+app.get(['/', '/index.html'], (req, res) => sendPage('index.html', req, res));
+app.get('/t/:code', (req, res) => sendPage('tree.html', req, res));
+
 app.use('/images', express.static(IMAGE_DIR, { maxAge: '1h' }));
 app.use(express.static(path.join(__dirname, 'public')));
-app.get('/t/:code', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'tree.html')));
 
 // Aufräumen: Bäume ohne Aktivität werden entfernt
 setInterval(() => {
