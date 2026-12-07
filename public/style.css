@@ -9,6 +9,7 @@
   --radius: 16px;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { background: #050c15; }
 html, body { margin: 0; min-height: 100%; }
 body {
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -127,3 +128,5 @@ input:focus, textarea:focus { outline: none; border-color: var(--green); }
 .joinlink { word-break: break-all; font-weight: 600; text-align: center; margin: 10px 0; }
 .bigcode { font-size: 2.2rem; letter-spacing: .25em; font-weight: 800; text-align: center; margin: 6px 0; }
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #222; color: #fff; padding: 12px 20px; border-radius: 16px; z-index: 20; max-width: min(90vw, 420px); text-align: center; }
+
+.footnote { text-align: center; font-size: .85rem; opacity: .75; margin: 28px 0 8px; }
