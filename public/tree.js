@@ -43,7 +43,7 @@ function el(tag, attrs = {}, ...kids) {
 function toast(msg) {
   const t = el('div', { class: 'toast' }, msg);
   document.body.append(t);
-  setTimeout(() => t.remove(), 2200);
+  setTimeout(() => t.remove(), 4500);
 }
 
 // ---------- Layout ----------
@@ -328,8 +328,12 @@ function openForm(slot, existing) {
       save.disabled = true;
       try {
         localStorage.setItem('xmas-name', name.value.trim());
-        data = await api('PUT', `/api/trees/${code}/slots/${slot}`, { image: selected, text: text.value, name: name.value });
+        const d = await api('PUT', `/api/trees/${code}/slots/${slot}`, { image: selected, text: text.value, name: name.value });
+        data = d;
         closeModal(); render();
+        if (d.assignedSlot !== undefined && d.assignedSlot !== slot) {
+          toast(`Platz ${slot + 1} war schon vergeben – dein Schmuck hängt jetzt auf Platz ${d.assignedSlot + 1} 🎄`);
+        }
       } catch (e) { err.textContent = e.message; save.disabled = false; refresh(); }
     },
   }, '🎄 Aufhängen');

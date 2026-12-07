@@ -147,11 +147,21 @@ app.put('/api/trees/:code/slots/:n', (req, res) => {
   if (!name) return res.status(400).json({ error: 'Bitte gib deinen Namen an.' });
   if (!text) return res.status(400).json({ error: 'Bitte schreibe ein paar Worte zum Bild.' });
 
+  // Platz schon von jemand anderem belegt (z. B. gleichzeitig angeklickt)?
+  // Dann automatisch der nächste freie Platz (egal welcher).
+  let target = n;
   const existing = t.slots[n];
-  if (existing && existing.clientId !== cid) return res.status(409).json({ error: 'Dieser Platz ist leider schon vergeben.' });
-  t.slots[n] = { image, text, name, clientId: cid };
+  if (existing && existing.clientId !== cid) {
+    target = -1;
+    for (let i = 1; i < t.slotCount; i++) {
+      const k = (n + i) % t.slotCount;
+      if (!t.slots[k]) { target = k; break; }
+    }
+    if (target < 0) return res.status(409).json({ error: 'Der Baum ist leider voll – alle Plätze sind vergeben.' });
+  }
+  t.slots[target] = { image, text, name, clientId: cid };
   broadcast(t);
-  res.json(view(t, req));
+  res.json({ ...view(t, req), assignedSlot: target, requestedSlot: n });
 });
 
 app.delete('/api/trees/:code/slots/:n', (req, res) => {
