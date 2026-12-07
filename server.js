@@ -6,6 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST || '0.0.0.0'; // hinter nginx: 127.0.0.1
 const IMAGE_DIR = path.join(__dirname, 'images');
 const IMAGE_EXT = /\.(jpe?g|png|gif|webp|svg|avif)$/i;
 const TTL_MS = (Number(process.env.TREE_TTL_HOURS) || 168) * 3600 * 1000; // Standard: 7 Tage
@@ -218,6 +219,6 @@ setInterval(() => {
   }
 }, 3600 * 1000).unref();
 
-app.listen(PORT, () => {
-  console.log(`Weihnachtsbaum läuft auf http://localhost:${PORT}  (${listImages().length} Bilder in ${IMAGE_DIR})`);
+app.listen(PORT, HOST, () => {
+  console.log(`Weihnachtsbaum läuft auf http://${HOST}:${PORT}  (${listImages().length} Bilder in ${IMAGE_DIR})`);
 });
