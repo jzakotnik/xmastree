@@ -271,10 +271,20 @@ function sendPage(name, req, res) {
   if (BOT_RE.test(ua)) { stats.linkPreviews++; log('link_preview', { page, code, ua: ua.slice(0, 60) }); }
   else { stats.pageViews++; log('page_view', { page, code, device: deviceOf(ua), ref: (req.get('referer') || '').replace(/^https?:\/\//, '').split('/')[0] || undefined }); }
   const url = baseUrl(req) + req.originalUrl.split('?')[0]; // ohne ?host=… (Host-Token!)
+  if (page === 'tree') res.set('X-Robots-Tag', 'noindex, nofollow, noarchive'); // Bäume sind privat
   res.type('html').send(PAGES[name].replaceAll('{{BASE}}', esc(baseUrl(req))).replaceAll('{{URL}}', esc(url)));
 }
 app.get(['/', '/index.html'], (req, res) => sendPage('index.html', req, res));
 app.get('/t/:code', (req, res) => sendPage('tree.html', req, res));
+
+// SEO: robots.txt und Sitemap (mit der richtigen öffentlichen Adresse)
+app.get('/robots.txt', (req, res) => {
+  res.type('text/plain').send(['User-agent: *', 'Allow: /', 'Disallow: /api/', '', `Sitemap: ${baseUrl(req)}/sitemap.xml`, ''].join('\n'));
+});
+app.get('/sitemap.xml', (req, res) => {
+  const lastmod = fs.statSync(path.join(__dirname, 'public', 'index.html')).mtime.toISOString().slice(0, 10);
+  res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url>\n    <loc>${esc(baseUrl(req))}/</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>1.0</priority>\n  </url>\n</urlset>\n`);
+});
 
 app.use('/images', express.static(IMAGE_DIR, { maxAge: '1h' }));
 app.use(express.static(path.join(__dirname, 'public')));
