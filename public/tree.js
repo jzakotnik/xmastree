@@ -300,20 +300,53 @@ function openForm(slot, existing) {
 
   const err = el('div', { class: 'error' });
 
-  const pool = el('div', { class: 'pool' });
-  data.images.forEach((img) => {
+  // Karussell: mittleres Bild groß, links/rechts je eins sichtbar. Wischen, Pfeile oder Tastatur.
+  const track = el('div', { class: 'carousel', tabindex: '0', role: 'listbox', 'aria-label': 'Bilder zur Auswahl' });
+  const slides = data.images.map((img, i) => {
     const b = el('button', {
-      type: 'button',
-      class: img === selected ? 'sel' : '',
-      'aria-label': 'Bild auswählen',
-      onclick: () => {
-        selected = img;
-        pool.querySelectorAll('button').forEach((x) => x.classList.remove('sel'));
-        b.classList.add('sel');
-      },
-    }, el('img', { src: '/images/' + encodeURIComponent(img), alt: '', loading: 'lazy', draggable: 'false' }));
-    pool.append(b);
+      type: 'button', role: 'option', class: 'cslide' + (img === selected ? ' sel' : ''),
+      'aria-label': `Bild ${i + 1} von ${data.images.length}`,
+      onclick: () => { choose(i); },
+    }, el('img', { src: '/images/' + encodeURIComponent(img), alt: '', loading: i < 5 ? 'eager' : 'lazy', draggable: 'false' }));
+    track.append(b);
+    return b;
   });
+  const count = el('div', { class: 'ccount' });
+  const nearest = () => {
+    const mid = track.scrollLeft + track.clientWidth / 2;
+    let best = 0, bd = Infinity;
+    slides.forEach((sl, i) => { const d = Math.abs(sl.offsetLeft + sl.offsetWidth / 2 - mid); if (d < bd) { bd = d; best = i; } });
+    return best;
+  };
+  const goTo = (i, smooth = true) => {
+    i = Math.max(0, Math.min(slides.length - 1, i));
+    const sl = slides[i];
+    track.scrollTo({ left: sl.offsetLeft - (track.clientWidth - sl.offsetWidth) / 2, behavior: smooth ? 'smooth' : 'auto' });
+  };
+  const choose = (i) => {
+    selected = data.images[i];
+    slides.forEach((x, k) => x.classList.toggle('sel', k === i));
+    goTo(i);
+  };
+  let raf = 0;
+  const update = () => {
+    raf = 0;
+    const mid = track.scrollLeft + track.clientWidth / 2;
+    slides.forEach((sl) => {
+      const d = Math.min(1, Math.abs(sl.offsetLeft + sl.offsetWidth / 2 - mid) / (sl.offsetWidth + 12));
+      sl.style.transform = `scale(${(1 - 0.2 * d).toFixed(3)})`;
+      sl.style.opacity = (1 - 0.4 * d).toFixed(2);
+    });
+    count.textContent = `Bild ${nearest() + 1} von ${slides.length}${selected ? ' · ✓ gewählt' : ''}`;
+  };
+  track.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(update); }, { passive: true });
+  track.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight') { e.preventDefault(); goTo(nearest() + 1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); goTo(nearest() - 1); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(nearest()); }
+  });
+  const nav = (cls, label, d) => el('button', { type: 'button', class: 'cnav ' + cls, 'aria-label': label, onclick: () => goTo(nearest() + d) }, d < 0 ? '‹' : '›');
+  const pool = el('div', { class: 'carwrap' }, nav('prev', 'Vorheriges Bild', -1), track, nav('next', 'Nächstes Bild', 1));
 
   const text = el('textarea', { maxlength: '280', placeholder: 'Warum hast du dieses Bild gewählt? Was verbindest du damit?' });
   text.value = existing ? existing.text : '';
@@ -341,11 +374,19 @@ function openForm(slot, existing) {
   openModal(
     el('h2', {}, `Platz ${slot + 1} – wähle ein Bild`),
     pool,
+    count,
+    el('div', { class: 'hint center' }, 'Wischen oder Pfeile nutzen, zum Auswählen auf das Bild tippen.'),
     el('label', {}, 'Dein Kommentar'), text,
     el('label', {}, 'Dein Name'), name,
     err,
     el('div', { class: 'btns' }, save, el('button', { class: 'btn ghost', type: 'button', onclick: closeModal }, 'Abbrechen')),
   );
+  // erst nach dem Einfügen ins DOM positionieren (Maße bekannt)
+  requestAnimationFrame(() => {
+    const start = selected ? data.images.indexOf(selected) : 0;
+    goTo(Math.max(0, start), false);
+    update();
+  });
 }
 
 function openInvite() {
