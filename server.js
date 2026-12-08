@@ -215,7 +215,7 @@ app.put('/api/trees/:code/slots/:n', (req, res) => {
     }
   }
   const mode = target !== n ? 'redirected' : (existing ? 'edit' : 'new');
-  t.slots[target] = { image, text, name, clientId: cid };
+  t.slots[target] = { image, text, name, clientId: cid, at: Date.now() };
   if (mode !== 'edit') { t.placed++; stats.placed++; }
   t.visitors.add(cid); allVisitors.add(cid);
   broadcast(t);
@@ -313,10 +313,43 @@ function summary() {
     codes_not_found: stats.treesMissing, errors: stats.errors, sse_now: sse,
   };
 }
-app.get('/api/stats', (req, res) => {
+const adminOk = (req) => {
   const tok = process.env.STATS_TOKEN || '';
   const got = str(req.get('x-stats-token'), 200);
-  if (!tok || got.length !== tok.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(tok))) return res.status(404).end();
+  return !!tok && got.length === tok.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(tok));
+};
+
+// Export aller aktuellen Bäume inkl. Namen und Kommentare (nur mit STATS_TOKEN, sonst 404).
+//   JSON:  curl -H "X-Stats-Token: …" https://…/api/export -o export.json
+//   CSV:   curl -H "X-Stats-Token: …" "https://…/api/export?format=csv" -o export.csv
+//   Einzelner Baum: …/api/export?code=ABC234
+// Enthält bewusst KEINE Host-Tokens und keine Browser-IDs.
+app.get('/api/export', (req, res) => {
+  if (!adminOk(req)) return res.status(404).end();
+  const only = str(req.query.code, 10).toUpperCase();
+  const list = [...trees.values()].filter((t) => !only || t.code === only);
+  const iso = (ms) => new Date(ms).toISOString();
+  const rows = list.map((t) => ({
+    code: t.code, title: t.title, slots: t.slotCount, filled: filledOf(t), visitors: t.visitors.size,
+    created: iso(t.createdAt), last_activity: iso(t.lastActivity),
+    image_pool: t.images,
+    placements: t.slots.map((p, i) => (p ? { slot: i + 1, image: p.image, name: p.name, comment: p.text, at: p.at ? iso(p.at) : null } : null)).filter(Boolean),
+  }));
+  const day = new Date().toISOString().slice(0, 10);
+  log('export', { trees: rows.length, format: req.query.format === 'csv' ? 'csv' : 'json', only: only || undefined });
+  if (req.query.format === 'csv') {
+    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`; // Semikolon-getrennt, für deutsches Excel
+    const lines = [['Baum', 'Titel', 'Platz', 'Bild', 'Name', 'Kommentar', 'Zeitpunkt'].map(q).join(';')];
+    for (const r of rows) for (const p of r.placements) lines.push([r.code, r.title, p.slot, p.image, p.name, p.comment, p.at].map(q).join(';'));
+    res.set('Content-Disposition', `attachment; filename="weihnachtsbaum-export-${day}.csv"`);
+    return res.type('text/csv; charset=utf-8').send('\ufeff' + lines.join('\r\n') + '\r\n');
+  }
+  res.set('Content-Disposition', `attachment; filename="weihnachtsbaum-export-${day}.json"`);
+  res.json({ exported_at: new Date().toISOString(), count: rows.length, trees: rows });
+});
+
+app.get('/api/stats', (req, res) => {
+  if (!adminOk(req)) return res.status(404).end();
   res.json({
     ...summary(),
     trees: [...trees.values()].map((t) => ({
