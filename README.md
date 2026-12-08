@@ -49,3 +49,16 @@ curl -H "X-Stats-Token: DEIN_TOKEN" https://xmas.youhadonejob.de/api/stats
 - Startseite: `title`, `description`, `keywords`, `canonical`, Open Graph/Twitter-Cards und JSON-LD (`WebApplication`).
 - Baumseiten (`/t/CODE`) sind privat: `noindex, nofollow, noarchive` (Meta-Tag und `X-Robots-Tag`-Header).
 - `/robots.txt` (sperrt `/api/`) und `/sitemap.xml` werden dynamisch mit der öffentlichen Adresse erzeugt (`BASE_URL`).
+
+## Export der aktuellen Bäume
+Nur mit gesetztem `STATS_TOKEN` (sonst 404). Enthält Titel, Bilder, **Namen und Kommentare** – aber keine Host-Tokens und keine Browser-IDs.
+
+```bash
+# JSON (alle Bäume)
+curl -H "X-Stats-Token: DEIN_TOKEN" https://xmas.youhadonejob.de/api/export -o export.json
+# CSV (Semikolon, UTF-8 mit BOM, öffnet direkt in Excel)
+curl -H "X-Stats-Token: DEIN_TOKEN" "https://xmas.youhadonejob.de/api/export?format=csv" -o export.csv
+# nur ein Baum
+curl -H "X-Stats-Token: DEIN_TOKEN" "https://xmas.youhadonejob.de/api/export?code=ABC234" -o baum.json
+```
+Die Daten liegen nur im Arbeitsspeicher: Nach einem Neustart sind sie weg – exportiere vorher.
